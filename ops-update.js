@@ -216,25 +216,7 @@
       return rows;
     };
 
-    S.routes["/inbound"] = async function () {
-      var places = placesOf(await S.locations(true));
-      var d = loadIb() || { id: "ib" + Date.now().toString(36), step: 1, loc: (places[0] && places[0].id) || "", date: S.today(), items: [], extra: [], warns: [], only: true };
-      if (!d.loc && places[0]) d.loc = places[0].id;
-      if (!d.date) d.date = S.today();
-      saveIb(d);
-      return inboundHtml(d, places);
-    };
-    S.routes["/audit"] = async function () {
-      var places = placesOf(await S.locations(true));
-      if (!audit.loc && places[0]) audit.loc = places[0].id;
-      return auditHtml(audit, places);
-    };
-    S.routes["/move"] = async function () {
-      var places = placesOf(await S.locations(true));
-      if (!move.from && places[0]) move.from = places[0].id;
-      if (!move.to && places[1]) move.to = places[1].id;
-      return moveHtml(move, places);
-    };
+    // 입고 확인·실사·상품 이동 화면은 공통 재고 키트(stockkit.js)가 맡음
     S.routes["/close"] = async function (params) {
       var ym = params.get("m") || "";
       if (!/^\d{4}-\d{2}$/.test(ym)) ym = S.today().slice(0, 7);
@@ -398,9 +380,6 @@
     if (path === "/costimport") { mountPaste("#app .card", "#cif", "#cigo", false); sheetNote(); }
     if (path === "/products") mountPaste("#app .card", "#pi", "#pib", true);
     if (path === "/popcal") mountSched(S);
-    if (path === "/inbound") bindInbound(S);
-    if (path === "/audit") bindAudit(S);
-    if (path === "/move") bindMove(S);
     if (path === "/close") bindClose(S);
   }
 
