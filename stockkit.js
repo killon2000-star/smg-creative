@@ -378,11 +378,14 @@
       ${S.msg ? `<div class="${S.err ? 'err' : 'msg'}" id="kMsg">${e(S.msg)}</div>` : ''}
       <div class="kgrp"><span class="klbl">매장·창고</span>${locBtns(w, S.loc, 'kloc')}</div>
       <div class="kbig"><button type="button" id="ibPlanBtn" class="${mode === 'plan' ? 'on' : ''}">입고예정 올리기<span>${nPlan ? won(nPlan) + '종 올라와 있음' : '아직 없음'}</span></button><button type="button" id="ibActBtn" class="${mode === 'actual' ? 'on' : ''}">실입고(실재고) 올리기<span>${nAct ? won(nAct) + '종 올라와 있음' : '아직 없음'}</span></button></div>
-      ${mode ? `<div class="kbox"><h4>${mode === 'plan' ? '입고예정' : '실입고'} 올리기</h4>${uploadBox('ib', mode)}${handBox('ib')}</div>` : ''}
+      ${mode ? `<div class="kbox"><h4>${mode === 'plan' ? '입고예정' : '실입고'} 올리기</h4>
+        <p class="k-kind-hint">올리기 전에 콜라보 상품인지 상설 상품인지 골라 주세요. 안 골라도 올리기는 막을 수 없어요.</p>
+        <div class="k-kind"><button type="button" class="col ${S.goods === 'collab' ? 'on' : ''}" data-kgoods="collab">콜라보 상품</button><button type="button" class="reg ${S.goods === 'regular' ? 'on' : ''}" data-kgoods="regular">상설 상품</button></div>
+        ${uploadBox('ib', mode)}${handBox('ib')}</div>` : ''}
       </div>${previewCard(IB + '_' + mode)}
       ${rows.length ? `<div class="card kcmp"><h3>비교 <span class="su">${plan.planFile ? '예정: ' + e(plan.planFile) : ''}${plan.actFile ? ' · 실입고: ' + e(plan.actFile) : ''} · ${e(plan.updatedBy || '')} ${fmtTs(plan.updatedAt)}</span></h3>
         <p>${won(rows.length)}종 · 일치 ${same} · 차이 ${diff} · 예정에 없던 상품 ${extra} · 아직 안 들어옴 ${miss}</p>
-        <div class="tw"><table class="rs"><thead><tr><th>상품</th><th class="n">예정</th><th class="n">실입고</th><th class="n">차이</th><th class="n">현재고</th><th></th></tr></thead><tbody>${rows.map(r => `<tr class="${r.d ? 'near' : ''}">${td('상품', `<b>${e(r.name || r.bc)}</b> <span class="muted">${e(r.bc || '')}${r.p ? '' : ' · 새 상품'}</span>`)}${td('예정', r.plan == null ? '-' : won(r.plan), 'n')}${td('실입고', `<input class="kqin" type="number" inputmode="numeric" data-ibact="${r.i}" value="${r.actual ?? ''}">`, 'n')}${td('차이', r.d == null ? (r.plan != null ? '<span class="badge pb">미입고</span>' : '-') : `<b class="${r.d ? 'bad' : ''}">${r.d > 0 ? '+' : ''}${won(r.d)}</b>`, 'n')}${td('현재고', won(r.cur), 'n')}${td('', `<button type="button" class="sec kmini" data-ibdel="${r.i}">빼기</button>`)}</tr>`).join('')}</tbody></table></div>
+        <div class="tw"><table class="rs"><thead><tr><th>상품</th><th class="n">예정</th><th class="n">실입고</th><th class="n">차이</th><th class="n">현재고</th><th></th></tr></thead><tbody>${rows.map(r => `<tr class="${r.d ? 'near' : ''}">${td('상품', `<b>${e(r.name || r.bc)}</b> <span class="muted">${e(r.bc || '')}${r.p ? '' : ' · 새 상품'}</span> ${r.goods === 'collab' ? '<span class="ibs-badge col">콜라보</span>' : r.goods === 'regular' ? '<span class="ibs-badge reg">상설</span>' : '<span class="ibs-badge none">구분 없음</span>'}`)}${td('예정', r.plan == null ? '-' : won(r.plan), 'n')}${td('실입고', `<input class="kqin" type="number" inputmode="numeric" data-ibact="${r.i}" value="${r.actual ?? ''}">`, 'n')}${td('차이', r.d == null ? (r.plan != null ? '<span class="badge pb">미입고</span>' : '-') : `<b class="${r.d ? 'bad' : ''}">${r.d > 0 ? '+' : ''}${won(r.d)}</b>`, 'n')}${td('현재고', won(r.cur), 'n')}${td('', `<button type="button" class="sec kmini" data-ibdel="${r.i}">빼기</button>`)}</tr>`).join('')}</tbody></table></div>
         <div class="kbar"><p>${nAct ? `실입고 ${won(nAct)}종을 재고에 넣어요` : '실입고를 올리면 확정할 수 있어요'}${miss ? ` · 미입고 ${miss}종은 넣지 않아요` : ''}</p><button type="button" class="sec" id="ibClear">입고예정·실입고 비우기</button><button type="button" id="ibPlanGo" class="sec" ${nPlan ? '' : 'disabled'}>예정 수량대로 확정</button><button type="button" id="ibGo" ${nAct ? '' : 'disabled'}>실입고 수량으로 입고 확정</button></div></div>` : ''}
       ${fileCard(files, '확정한 입고 기록', S.openFile)}`;
   }
@@ -391,6 +394,7 @@
     $$('[data-kloc]').forEach(b => b.onclick = () => { S.loc = b.dataset.kloc; S.msg = ''; rer(); });
     $('#ibPlanBtn').onclick = () => { S.box = S.box === 'plan' ? '' : 'plan'; rer(); };
     $('#ibActBtn').onclick = () => { S.box = S.box === 'actual' ? '' : 'actual'; rer(); };
+    $$('[data-kgoods]').forEach(b => b.onclick = () => { S.goods = b.dataset.kgoods; rer(); });
     const mode = S.box;
     if (mode) {
       const pk = IB + '_' + mode; const P = st(pk); P.kind = 'IN'; P.loc = S.loc;
@@ -403,13 +407,15 @@
         for (const l of P.lines.filter(l => l.on && l.q != null && !isNaN(l.q))) { const k = key(l); const o = sum.get(k) || { bc: l.bc || '', name: l.name || '', q: 0 }; o.q += Number(l.q); if (!o.name && l.name) o.name = l.name; sum.set(k, o); }
         for (const [k, l] of sum) {
           let t = items.find(x => key(x) === k);
-          if (!t) { t = { bc: l.bc, name: l.name, plan: null, actual: null }; items.push(t); }
+          if (!t) { t = { bc: l.bc, name: l.name, plan: null, actual: null, goods: S.goods || '' }; items.push(t); }
           if (!t.name && l.name) t.name = l.name;
+          if (S.goods) t.goods = S.goods;
+          else if (t.goods == null) t.goods = '';
           if (mode === 'plan') t.plan = l.q; else t.actual = l.q;
         }
         const d = { items, planFile: (S.plan && S.plan.planFile) || '', actFile: (S.plan && S.plan.actFile) || '', createdAt: (S.plan && S.plan.createdAt) || f().serverTimestamp() };
         if (mode === 'plan') d.planFile = P.fileName || '손입력'; else d.actFile = P.fileName || '손입력';
-        try { await savePlan(S.loc, d); resetPrev(P); S.box = ''; flash(IB, `${mode === 'plan' ? '입고예정' : '실입고'}을 저장했어요. 다른 기기에서도 보여요.`); }
+        try { await savePlan(S.loc, d); resetPrev(P); S.box = ''; const kindLbl = S.goods === 'collab' ? '콜라보로 구분해서 ' : S.goods === 'regular' ? '상설로 구분해서 ' : '구분을 고르지 않아 구분 없음으로 '; flash(IB, `${mode === 'plan' ? '입고예정' : '실입고'}을 ${kindLbl}저장했어요. 다른 기기에서도 보여요.`); }
         catch (x) { flash(IB, '저장 실패: ' + x.message, true); }
         rer();
       });

@@ -1,7 +1,7 @@
-/* 크리에이티브 입고 일정 — 리밋션 로고 핑크 #D9355B */
+/* 홀딩스 입고 일정 — 브랜드 레드 */
 :root{
-  --ibs-brand:#D9355B; --ibs-brand-dk:#C21848; --ibs-stat:#D9355B;
-  --ibs-tint:#FDE8EF; --ibs-tint-bd:#F3C2D0;
+  --ibs-brand:#C23634; --ibs-brand-dk:#9B2A28; --ibs-stat:#9B2A28;
+  --ibs-tint:#F8E8E8; --ibs-tint-bd:#E8C4C4;
   --ibs-bg:#f5f5f5; --ibs-surface:#fff; --ibs-line:#e7e9ee;
   --ibs-ink:#0a0a0a; --ibs-ink2:#374151; --ibs-muted:#4b5563;
 }
@@ -268,3 +268,37 @@
 .ibs-tn{font-weight:800;font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-align:right;white-space:nowrap}
 .ibs-ts{font-size:12px;font-weight:600;color:rgba(255,255,255,.78);text-align:right;white-space:nowrap}
 #ibsCard .btn,#ibsGo{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--ibs-brand);color:#fff;font-weight:700;text-decoration:none;border:0}
+
+/* 콜라보·상설 구분 (온인터앱 v148) */
+.ibs-hero-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0;font-size:13px;font-weight:700;color:var(--ibs-muted);line-height:1.4}
+.ibs-hero-sub .ibs-hnum{font-variant-numeric:tabular-nums;color:var(--ibs-fg,#0a0a0a)}
+.ibs-kind{padding:12px;margin:0 0 10px}
+.ibs-kind .src{margin:0 0 10px;word-break:keep-all}
+.ibs-kind-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ibs-kind-btn{min-height:52px;border-radius:12px;border:2px solid var(--ibs-line,#e7e9ee);background:#fff;font:inherit;font-size:16px;font-weight:800;letter-spacing:-.03em;color:#0a0a0a;cursor:pointer;padding:8px 10px;word-break:keep-all}
+.ibs-kind-btn.col.on{border-color:#0D4A42;background:#E5F3F0;color:#0D4A42}
+.ibs-kind-btn.reg.on{border-color:#1E4B8F;background:#E8F0F8;color:#1E4B8F}
+.ibs-badge.col{background:#0D4A42;color:#fff}
+.ibs-badge.reg{background:#1E4B8F;color:#fff}
+.ibs-badge.none{background:#6b7280;color:#fff}
+.ibs-legend{display:flex;flex-wrap:wrap;gap:8px 12px;margin:0;font-size:12px;font-weight:700;color:var(--ibs-muted);white-space:nowrap}
+.ibs-legend i{display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:5px;vertical-align:1px}
+.ibs-legend .col{background:#0D4A42}
+.ibs-legend .reg{background:#1E4B8F}
+.ibs-legend .none{background:#6b7280}
+.ibs-cell.has-col{background:#E5F3F0}
+.ibs-cell.has-reg{background:#E8F0F8}
+.ibs-cell.has-both{background:linear-gradient(180deg,#E5F3F0 50%,#E8F0F8 50%)}
+.ibs-cell.has-none{background:#f3f4f6}
+.ibs-dots{display:flex;gap:3px;justify-content:center;min-height:6px}
+.ibs-dots i{width:6px;height:6px;border-radius:99px;flex:none}
+.ibs-dots i.col{background:#0D4A42}
+.ibs-dots i.reg{background:#1E4B8F}
+.ibs-dots i.none{background:#6b7280}
+.ibs-also{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;font-weight:700;word-break:keep-all}
+.ibs-gsec{display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-weight:700}
+.k-kind{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.k-kind button{min-height:48px;border-radius:12px;border:2px solid #e7e9ee;background:#fff;font:inherit;font-size:15px;font-weight:800;padding:8px 10px}
+.k-kind button.col.on{border-color:#0D4A42;background:#E5F3F0;color:#0D4A42}
+.k-kind button.reg.on{border-color:#1E4B8F;background:#E8F0F8;color:#1E4B8F}
+.k-kind-hint{font-size:12px;font-weight:600;color:#4b5563;word-break:keep-all;margin:0 0 6px}

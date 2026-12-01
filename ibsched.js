@@ -1,4 +1,4 @@
-/* 입고 일정: 온인터앱 v145 이식. 알림 없음. */
+/* 입고 일정: 온인터앱 v148·v149 이식. 알림 없음. */
 (function (G) {
   'use strict';
   let A = {
@@ -30,10 +30,22 @@
       if (v === 'ibsched' && typeof location !== 'undefined') location.hash = '#/ibsched';
     }
   };
+  async function applyRefresh(id) {
+    if (!A.refreshDoc) return false;
+    const r = await A.refreshDoc(id);
+    if (r && typeof r === 'object' && 'exists' in r) {
+      if (r.exists && r.data) cache[id] = ibsFixDocDates(r.data);
+      else if (!r.exists) delete cache[id];
+      return !!r.exists;
+    }
+    return !!r;
+  }
   function getDB() {
     return {
-      saveInboundSchedule: function (doc) { return A.saveDoc(doc); },
-      deleteInboundSchedule: function (id) { return A.deleteDoc ? A.deleteDoc(id) : Promise.resolve(); }
+      saveInboundSchedule: function (doc, opt) { return A.saveDoc(doc, opt); },
+      refreshInboundSchedule: function (id) { return applyRefresh(id); },
+      deleteInboundSchedule: function (id) { return A.deleteDoc ? A.deleteDoc(id) : Promise.resolve(); },
+      saveInbound: function (ib) { return A.saveInboundPlan ? A.saveInboundPlan(ib) : Promise.resolve(); }
     };
   }
   function render() { if (A.render) return A.render(); }
@@ -161,18 +173,31 @@
     if (S.mode !== 'demo') return;
     try { localStorage.setItem(DEMO_KEY, JSON.stringify(S.ibSchedules || {})); } catch (e) { }
   }
-  async function ibsSave(doc) {
+  async function ibsSave(doc, opt) {
     const st = doc.store || ibsStore();
     doc.store = st;
     doc.updatedAt = new Date().toISOString();
     doc.updatedBy = (S.user || {}).name || '';
+    const _db = getDB();
+    if (_db && _db.saveInboundSchedule) {
+      try { await _db.saveInboundSchedule(JSON.parse(JSON.stringify(doc)), opt); }
+      catch (e) { toast('일정 저장에 실패했습니다: ' + (e.message || e)); throw e; }
+    }
     S.ibSchedules = S.ibSchedules || {};
     S.ibSchedules[st] = doc;
     ibsPersistDemo();
-    const _db = getDB(); if (_db && _db.saveInboundSchedule) {
-      try { await _db.saveInboundSchedule(JSON.parse(JSON.stringify(doc))); } catch (e) { toast('일정 저장에 실패했습니다: ' + (e.message || e)); }
-    }
   }
+
+  async function ibsRefreshFromServer() {
+    const st = ibsStore();
+    const _db = getDB();
+    if (!_db || !_db.refreshInboundSchedule || (S.mode === 'demo')) return false;
+    try {
+      const ok = await _db.refreshInboundSchedule(st);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+
 
   function nz(s) { return String(s ?? '').replace(/[\s\n\r\t()（）\[\]{}:·.\-_/]/g, '').toLowerCase(); }
   function headMatch(label, keys) {
@@ -455,6 +480,46 @@
     return { map, order };
   }
   function ibsQtyOf(rows) { return (rows || []).reduce((s, r) => s + (r.qty || 0), 0); }
+
+  function ibsGoods(r) {
+    const g = r && r.goods;
+    return (g === 'collab' || g === 'regular') ? g : '';
+  }
+
+  function ibsGoodsLabel(g) { return g === 'collab' ? '콜라보' : g === 'regular' ? '상설' : '구분 없음'; }
+
+  function ibsGoodsWord(g) { return g === 'collab' ? '콜라보 상품' : g === 'regular' ? '상설 상품' : '구분 없음'; }
+
+  function ibsGoodsClass(g) { return g === 'collab' ? 'col' : g === 'regular' ? 'reg' : 'none'; }
+
+  function ibsGoodsBadge(g) { return '<span class="ibs-badge ' + ibsGoodsClass(g) + '">' + esc(ibsGoodsLabel(g)) + '</span>'; }
+
+  function ibsKindSwitch(selected) {
+    return '<div class="ibs-kind-row">'
+      + '<button type="button" class="ibs-kind-btn col' + (selected === 'collab' ? ' on' : '') + '" data-ibs-goods="collab">콜라보 상품</button>'
+      + '<button type="button" class="ibs-kind-btn reg' + (selected === 'regular' ? ' on' : '') + '" data-ibs-goods="regular">상설 상품</button>'
+      + '</div>';
+  }
+
+  function ibsRowsOfGoods(rows, g) { return (rows || []).filter(r => ibsGoods(r) === g); }
+
+  function ibsGoodsSet(rows) {
+    const s = { collab: 0, regular: 0, none: 0, collabQty: 0, regularQty: 0, noneQty: 0 };
+    (rows || []).forEach(r => {
+      const k = ibsGoods(r) || 'none';
+      s[k] += 1;
+      s[k + 'Qty'] += (r.qty || 0);
+    });
+    return s;
+  }
+
+  function ibsDayGoods(rows) {
+    const hasC = (rows || []).some(r => ibsGoods(r) === 'collab');
+    const hasR = (rows || []).some(r => ibsGoods(r) === 'regular');
+    const hasN = (rows || []).some(r => !ibsGoods(r));
+    return { hasC, hasR, hasN };
+  }
+
   function ibsIdent(r) {
     const bc = String((r && r.barcode) || '').trim();
     if (bc) return 'b:' + bc;
@@ -529,46 +594,131 @@
       const st = ibsStore();
       const doc = ibsDoc(st);
       const prevSame = (doc.batches || []).filter(b => b.file === parsed.file && b.status !== 'reverted');
-      if (prevSame.length) parsed.warns = ['같은 이름의 파일을 이미 올렸습니다. 막지는 않습니다. 그대로 넣으면 지금 일정이 이 파일로 바뀝니다.'].concat(parsed.warns || []);
+      if (prevSame.length) parsed.warns = ['같은 이름의 파일을 이미 올렸습니다. 막지는 않습니다. 같은 구분의 지금 일정이 이 파일로 바뀌고, 다른 구분은 그대로입니다.'].concat(parsed.warns || []);
+      const goods = (S.ui && S.ui.ibSchedGoods) || '';
+      parsed.goods = goods;
       S.ui.ibSchedPrev = parsed;
       S.ui.ibSchedDay = null;
-      if ((doc.rows || []).length) {
-        const diff = ibsDiff(doc.rows, parsed.rows || []);
-        S.ui.ibSchedDiff = diff;
-        S.ui.ibSchedConfirm = true;
-      } else {
-        S.ui.ibSchedDiff = null;
-        S.ui.ibSchedConfirm = false;
-      }
+      S.ui.ibSchedAlsoIb = false;
+      const oldSame = goods ? ibsRowsOfGoods(doc.rows || [], goods) : [];
+      S.ui.ibSchedDiff = ibsDiff(oldSame, parsed.rows || []);
+      S.ui.ibSchedConfirm = true;
       render();
     } catch (e) {
       toast('파일을 읽지 못했습니다: ' + (e.message || e));
     }
   }
 
+  function ibsPickGoods(g) {
+    if (g !== 'collab' && g !== 'regular') g = '';
+    S.ui.ibSchedGoods = g;
+    const prev = S.ui.ibSchedPrev;
+    if (prev) {
+      prev.goods = g;
+      const doc = ibsDoc();
+      const oldSame = g ? ibsRowsOfGoods(doc.rows || [], g) : [];
+      S.ui.ibSchedDiff = ibsDiff(oldSame, prev.rows || []);
+      S.ui.ibSchedConfirm = true;
+    }
+    render();
+  }
+
+  async function ibsAssignGoods(fromGoods, toGoods, upId) {
+    if (toGoods !== 'collab' && toGoods !== 'regular') return;
+    const doc = ibsDoc();
+    let n = 0;
+    doc.rows = (doc.rows || []).map(r => {
+      const hit = upId ? r.upId === upId : ibsGoods(r) === fromGoods;
+      if (!hit) return r;
+      n += 1;
+      return Object.assign({}, r, { goods: toGoods });
+    });
+    if (upId) {
+      const b = (doc.batches || []).find(x => x.id === upId);
+      if (b) b.goods = toGoods;
+    }
+    await ibsSave(doc);
+    toast(n ? (n + '품목을 ' + ibsGoodsWord(toGoods) + '으로 바꿨습니다. 일정은 그대로입니다.') : '바꿀 항목이 없습니다.');
+    render();
+  }
+
+  async function ibsAlsoInbound(prev, goods, upId) {
+    if (goods !== 'collab') return;
+    const items = [];
+    const seen = new Map();
+    (prev.rows || []).forEach(r => {
+      const plan = r.qty != null ? r.qty : 0;
+      const key = String(r.barcode || '') + '\t' + String(r.name || '') + '\t' + String(r.ip || '');
+      const prevI = seen.get(key);
+      if (prevI) { prevI.plan += plan || 0; return; }
+      const it = { key: 'c:' + key, pid: '', idCode: '', name: r.displayName || r.name || '', opt: '', bc: r.barcode || '', code: r.barcode || '', plan: plan || 0, actual: null, note: r.note || '' };
+      seen.set(key, it);
+      items.push(it);
+    });
+    if (!items.length) { toast('입고예정으로 넣을 줄을 찾지 못했습니다. 일정은 그대로 있습니다.'); return; }
+    const first = (prev.rows || []).map(r => r.date).filter(d => d && d !== '미정').sort()[0] || (typeof ibsToday === 'function' ? ibsToday() : '');
+    const ib = {
+      id: 'IB-' + String(first || '').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+      store: ibsStore(),
+      date: first || '',
+      kind: 'collab',
+      goods: 'collab',
+      title: ((prev.meta && prev.meta.title) || prev.file || '콜라보').replace(/\.(xlsx|xls|csv).*$/i, ''),
+      status: 'planned',
+      items,
+      extra: [],
+      by: (S.user || {}).name || '',
+      src: prev.file || '',
+      readLine: '입고 일정에서 함께 넣음',
+      warns: [],
+      at: new Date().toISOString(),
+      fromSched: upId || ''
+    };
+    S.inbounds = S.inbounds || [];
+    S.inbounds.push(ib);
+    const _db = getDB();
+    if (_db && _db.saveInbound) {
+      try { await _db.saveInbound(JSON.parse(JSON.stringify(ib))); }
+      catch (e) { toast('입고예정 저장에 실패했습니다: ' + (e.message || e) + ' 일정은 그대로 있습니다.'); }
+    }
+    toast('입고예정에도 ' + items.length + '종을 넣었습니다.');
+  }
+
+
   async function ibsApplyPrev() {
     const prev = S.ui.ibSchedPrev;
     if (!prev) return;
+    const goods = (prev.goods || (S.ui && S.ui.ibSchedGoods) || '');
+    if (goods !== 'collab' && goods !== 'regular') {
+      toast('콜라보·상설 중 어떤 건지 골라 주세요. 막지는 않습니다. 고르면 그대로 올립니다.');
+      S.ui.ibSchedConfirm = true;
+      render();
+      return;
+    }
     const st = ibsStore();
     const doc = ibsDoc(st);
-    const before = { rows: doc.rows || [], title: doc.title, dock: doc.dock, notice: doc.notice, file: doc.file };
+    const before = { rows: (doc.rows || []).slice(), title: doc.title, dock: doc.dock, notice: doc.notice, file: doc.file };
     const title = (prev.meta && prev.meta.title) || prev.file.replace(/\.(xlsx|xls|csv).*$/i, '') || '입고 일정';
     const dock = (prev.meta && prev.meta.dock) || doc.dock || '';
     const notice = (prev.meta && prev.meta.notice) || doc.notice || '일정 변동 가능';
     const warns = (prev.rows || []).filter(r => r.warn).map(r => ({ line: r.srcLine, warn: r.warn, name: r.name }));
+    const batchId = 'UB' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const incoming = (prev.rows || []).map(r => Object.assign({}, r, { goods, upId: batchId, srcFile: prev.file || '' }));
+    const nextRows = (doc.rows || []).filter(r => ibsGoods(r) !== goods).concat(incoming);
     const batch = {
-      id: 'UB' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      id: batchId,
       at: new Date().toISOString(),
       by: (S.user || {}).name || '',
       menu: MENU,
       kind: KIND,
+      goods,
       file: prev.file || '',
-      rows: (prev.rows || []).length,
+      rows: incoming.length,
       warns,
-      effects: [{ type: 'ibsched', store: st, before, after: { rows: prev.rows, title, dock, notice, file: prev.file }, warn: warns.length > 0, key: 'all' }],
+      effects: [{ type: 'ibsched', store: st, goods, before, after: { rows: nextRows, title, dock, notice, file: prev.file }, warn: warns.length > 0, key: 'goods:' + goods }],
       status: 'applied'
     };
-    doc.rows = prev.rows || [];
+    doc.rows = nextRows;
     doc.title = title;
     doc.dock = dock;
     doc.notice = notice;
@@ -576,14 +726,16 @@
     doc.batches = [batch].concat(doc.batches || []).slice(0, 40);
     await ibsSave(doc);
     if (typeof recordUpBatch === 'function') {
-      const row = recordUpBatch({ menu: MENU, kind: KIND, file: prev.file, rows: batch.rows, warns: warns.map(w => w.warn), effects: batch.effects });
-      // keep same id so the card and doc stay in sync when possible
+      const row = recordUpBatch({ menu: MENU, kind: KIND, file: prev.file, rows: batch.rows, warns: warns.map(w => w.warn), effects: batch.effects, goods });
       if (row && row.id) batch.id = row.id;
+      incoming.forEach(r => { r.upId = batch.id; });
       doc.batches[0].id = batch.id;
       await ibsSave(doc);
     }
+    const also = !!(S.ui && S.ui.ibSchedAlsoIb);
     ibsClearPrev();
-    toast((prev.rows || []).length + '품목을 일정에 넣었습니다' + (warns.length ? ' · 경고 ' + warns.length : ''));
+    if (also) await ibsAlsoInbound(prev, goods, batch.id);
+    toast(incoming.length + '품목을 ' + ibsGoodsWord(goods) + ' 일정에 넣었습니다' + (warns.length ? ' · 경고 ' + warns.length : '') + '. 다른 구분은 그대로입니다.');
     render();
   }
 
@@ -598,19 +750,32 @@
     const eff = (b.effects || []).find(e => e.type === 'ibsched' && !e.reverted);
     if (onlyWarns) {
       const keys = new Set((b.warns || []).map(w => w.line));
-      doc.rows = (doc.rows || []).filter(r => !keys.has(r.srcLine));
+      doc.rows = (doc.rows || []).filter(r => !(keys.has(r.srcLine) && (!r.upId || r.upId === b.id)));
       b.warns = [];
       if (eff) eff.revertedWarns = true;
     } else if (eff && eff.before) {
-      doc.rows = eff.before.rows || [];
-      doc.title = eff.before.title || doc.title;
-      doc.dock = eff.before.dock || doc.dock;
-      doc.notice = eff.before.notice || doc.notice;
-      doc.file = eff.before.file || '';
+      const goods = b.goods || eff.goods || '';
+      if (goods) {
+        doc.rows = (doc.rows || []).filter(r => r.upId !== b.id);
+        const still = doc.rows.some(r => ibsGoods(r) === goods);
+        if (!still) doc.rows = doc.rows.concat((eff.before.rows || []).filter(r => ibsGoods(r) === goods));
+      } else {
+        doc.rows = eff.before.rows || [];
+        doc.title = eff.before.title || doc.title;
+        doc.dock = eff.before.dock || doc.dock;
+        doc.notice = eff.before.notice || doc.notice;
+        doc.file = eff.before.file || '';
+      }
       b.status = 'reverted';
       eff.reverted = true;
     }
-    await ibsSave(doc);
+    const empty = !(doc.rows || []).length;
+    try {
+      await ibsSave(doc, { allowEmpty: empty && !onlyWarns, recordHistory: !onlyWarns, why: onlyWarns ? '문제 행 삭제' : '이 파일 등록 취소' });
+    } catch (e) { return; }
+    if (typeof logUp === 'function' && !onlyWarns) {
+      try { logUp({ button: MENU, file: (b && b.file) || '', action: '등록 취소', note: empty ? '일정이 비었습니다. 이전 일정은 기록에 남겼습니다.' : ((doc.rows || []).length + '행으로 되돌림') }); } catch (e) {}
+    }
     if (typeof loadUpBatches === 'function') {
       loadUpBatches();
       const u = (S.upBatches || []).find(x => x.id === id);
@@ -624,7 +789,7 @@
         if (typeof persistUpBatches === 'function') persistUpBatches();
       }
     }
-    toast(onlyWarns ? '문제 행을 지웠습니다.' : '이 파일 등록을 취소했습니다.');
+    toast(onlyWarns ? '문제 행을 지웠습니다.' : (empty ? '이 파일 등록을 취소했습니다. 이전 일정은 기록에 남겼습니다.' : '이 파일 등록을 취소했습니다.'));
     render();
   }
 
@@ -633,16 +798,25 @@
     const st = e.store || ibsStore();
     const doc = ibsDoc(st);
     if (e.before) {
-      doc.rows = e.before.rows || [];
-      doc.title = e.before.title || doc.title;
-      doc.dock = e.before.dock || doc.dock;
-      doc.notice = e.before.notice || doc.notice;
-      doc.file = e.before.file || '';
+      const goods = e.goods || '';
+      if (goods) {
+        const ids = new Set(((e.after && e.after.rows) || []).map(r => r.upId).filter(Boolean));
+        const keep = (doc.rows || []).filter(r => ibsGoods(r) !== goods || (r.upId && !ids.has(r.upId)));
+        const still = keep.some(r => ibsGoods(r) === goods);
+        doc.rows = still ? keep : keep.concat((e.before.rows || []).filter(r => ibsGoods(r) === goods));
+      } else {
+        doc.rows = e.before.rows || [];
+        doc.title = e.before.title || doc.title;
+        doc.dock = e.before.dock || doc.dock;
+        doc.notice = e.before.notice || doc.notice;
+        doc.file = e.before.file || '';
+      }
     }
     const b = (doc.batches || []).find(x => (x.effects || []).indexOf(e) >= 0);
     if (b) b.status = 'reverted';
     e.reverted = true;
-    ibsSave(doc);
+    const empty = !(doc.rows || []).length;
+    ibsSave(doc, { allowEmpty: empty, recordHistory: true, why: '등록 취소' });
     return true;
   }
 
@@ -717,13 +891,32 @@
     return `<div class="card upbatch" id="upBatchCard"><h2>올린 파일</h2><p class="src">파일 이름·시간·행수가 남습니다. 문제 행만 지울 수도 있고, 그 파일로 들어온 값을 통째로 되돌릴 수도 있습니다.</p>${list.slice(0, 30).map(u => {
       const nWarn = (u.warns || []).length;
       const done = u.status === 'reverted';
-      return `<div class="uprow${done ? ' muted' : ''}"><b>${esc(u.file || '직접 입력')}</b><div class="code">${esc(typeof fmtWhen === 'function' ? fmtWhen(u.at) : (u.at || '').slice(0, 16).replace('T', ' '))}${u.by ? ' · ' + esc(u.by) : ''} · ${u.rows}행${nWarn ? ' · 경고 ' + nWarn : ''}${done ? ' · 취소됨' : ''}</div>${done ? '' : `<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-ibs-rows="${esc(u.id)}">문제 행만 삭제</button><button type="button" class="btn danger" data-ibs-undo="${esc(u.id)}">이 파일 등록 취소</button></div>`}</div>`;
+      const gBadge = ibsGoodsBadge(u.goods || '');
+      const chg = done ? '' : (u.goods === 'collab'
+        ? `<button type="button" class="btn" data-ibs-chggoods="${esc(u.id)}" data-to="regular">상설로 바꾸기</button>`
+        : u.goods === 'regular'
+          ? `<button type="button" class="btn" data-ibs-chggoods="${esc(u.id)}" data-to="collab">콜라보로 바꾸기</button>`
+          : `<button type="button" class="btn" data-ibs-chggoods="${esc(u.id)}" data-to="collab">콜라보로 바꾸기</button><button type="button" class="btn" data-ibs-chggoods="${esc(u.id)}" data-to="regular">상설로 바꾸기</button>`);
+      return `<div class="uprow${done ? ' muted' : ''}"><b>${esc(u.file || '직접 입력')}</b> ${gBadge}<div class="code">${esc(typeof fmtWhen === 'function' ? fmtWhen(u.at) : (u.at || '').slice(0, 16).replace('T', ' '))}${u.by ? ' · ' + esc(u.by) : ''} · ${u.rows}행${nWarn ? ' · 경고 ' + nWarn : ''}${done ? ' · 취소됨' : ''}</div>${done ? '' : `<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">${chg}<button type="button" class="btn" data-ibs-rows="${esc(u.id)}">문제 행만 삭제</button><button type="button" class="btn danger" data-ibs-undo="${esc(u.id)}">이 파일 등록 취소</button></div>`}</div>`;
     }).join('')}</div>`;
   }
 
   function ibsView() {
     ibsLoadDemo();
     const doc = ibsDoc();
+    if ((doc.rows || []).length) { S.ui.ibSchedRefreshing = false; }
+    else if (S.mode === 'live' && !S.ui.ibSchedRefreshing) {
+      S.ui.ibSchedRefreshing = true;
+      (async () => {
+        for (let i = 0; i < 3; i++) {
+          const ok = await ibsRefreshFromServer();
+          const rows = (((S.ibSchedules || {})[ibsStore()] || {}).rows || []).length;
+          if (ok && rows) { S.ui.ibSchedRefreshing = false; if (S.ui) S.ui.ibSchedLoadErr = ''; render(); return; }
+          await new Promise(r => setTimeout(r, 400 * (i + 1)));
+        }
+        S.ui.ibSchedRefreshing = false;
+      })();
+    }
     const rows = doc.rows || [];
     const { map, order } = ibsByDate(rows);
     const items = rows.length;
@@ -736,20 +929,28 @@
     const cal = days.map(d => {
       const rs = map[d] || [];
       const cls = ['ibs-cell'];
+      const dg = ibsDayGoods(rs);
       if (!rs.length) { /* empty day */ }
       else if (ibsDayDone(rs)) cls.push('done');
       else cls.push('has');
+      if (dg.hasC && dg.hasR) cls.push('has-both');
+      else if (dg.hasC) cls.push('has-col');
+      else if (dg.hasR) cls.push('has-reg');
+      else if (dg.hasN && rs.length) cls.push('has-none');
       if (d === today) cls.push('today');
       const q = rs.length ? `<div class="q">${fmtN(ibsQtyOf(rs))}</div>` : '';
+      const dots = rs.length ? `<div class="ibs-dots">${dg.hasC ? '<i class="col"></i>' : ''}${dg.hasR ? '<i class="reg"></i>' : ''}${(!dg.hasC && !dg.hasR && dg.hasN) ? '<i class="none"></i>' : ''}</div>` : '';
       const dim = Number(d.slice(8, 10));
-      return `<button type="button" class="${cls.join(' ')}" data-ibs-day="${esc(d)}"><div class="d">${dim}</div>${q}</button>`;
+      return `<button type="button" class="${cls.join(' ')}" data-ibs-day="${esc(d)}"><div class="d">${dim}</div>${q}${dots}</button>`;
     }).join('');
 
     const cards = order.map(d => {
       const rs = map[d];
       const n = rs.length, q = ibsQtyOf(rs), done = ibsDayDone(rs);
       const groups = ibsGroups(rs);
-      const chips = groups.map(g => `<span class="ibs-chipg"><span class="ibs-badge ${badgeClass(g)}">${esc(badgeLabel(g))}</span><span class="pill">${esc(g.vendor || '')}</span></span>`).join('');
+      const dg = ibsDayGoods(rs);
+      const gBadges = (dg.hasC ? ibsGoodsBadge('collab') : '') + (dg.hasR ? ibsGoodsBadge('regular') : '') + (dg.hasN ? ibsGoodsBadge('') : '');
+      const chips = gBadges + groups.map(g => `<span class="ibs-chipg"><span class="ibs-badge ${badgeClass(g)}">${esc(badgeLabel(g))}</span><span class="pill">${esc(g.vendor || '')}</span></span>`).join('');
       const gifts = rs.filter(r => r.gift != null);
       const giftNote = gifts.length ? `<span class="pill gift">증정 ${fmtN(gifts.reduce((s, r) => s + (r.gift || 0), 0))}</span><span class="pill dp">DP ${fmtN(gifts.reduce((s, r) => s + (r.dp || 0), 0))}</span>` : '';
       let flag = '';
@@ -782,23 +983,31 @@
       return ms.map(m => m + '월').join(' ~ ');
     })();
 
+    const gs = ibsGoodsSet(rows);
+    const gSel = (S.ui && S.ui.ibSchedGoods) || '';
+    const heroSub = `<div class="ibs-hero-sub">${ibsGoodsBadge('collab')} <span class="ibs-hnum">${fmtN(gs.collab)}</span> · ${fmtN(gs.collabQty)}`
+      + ` &nbsp; ${ibsGoodsBadge('regular')} <span class="ibs-hnum">${fmtN(gs.regular)}</span> · ${fmtN(gs.regularQty)}`
+      + (gs.none ? ` &nbsp; ${ibsGoodsBadge('')} <span class="ibs-hnum">${fmtN(gs.none)}</span>` : '') + `</div>`;
+    const kindBox = `<div class="ibs-kind card" id="ibsKind"><p class="src">엑셀을 올리기 전에 콜라보 상품인지 상설 상품인지 골라 주세요. 고르지 않아도 막지는 않습니다.</p>${ibsKindSwitch(gSel)}</div>`;
     return `${head('입고 일정', esc(title.replace(/입고 일정$/, '').trim() || title) + ' · 팝업 입고예정')}
     <div class="ibs-page">
       <div class="ibs-hero">
         <div class="ibs-stat"><div class="num">${fmtN(items)}</div><div class="lbl">품목</div></div>
         <div class="ibs-stat"><div class="num">${fmtN(qty)}</div><div class="lbl">입고수량</div></div>
       </div>
+      ${heroSub}
       <div class="ibs-notice">일정 변동 가능</div>
       ${doc.dock ? `<div class="ibs-dock"><span class="lab">하역장</span>${esc(doc.dock)}</div>` : ''}
+      ${kindBox}
       ${excelZone('ibSchedFile', 'ibsched')}
       ${prevBox}
       ${ibsBatchCard()}
       <div class="ibs-cal card">
-        <div class="ibs-cal-top"><h2>${esc(monthLabel)}</h2><div class="hint">날짜를 누르면 크게 봅니다</div></div>
+        <div class="ibs-cal-top"><h2>${esc(monthLabel)}</h2><div class="ibs-legend"><span><i class="col"></i>콜라보</span><span><i class="reg"></i>상설</span>${gs.none ? '<span><i class="none"></i>구분 없음</span>' : ''}</div></div>
         <div class="ibs-week"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span></div>
         <div class="ibs-grid">${cal}</div>
       </div>
-      <div class="ibs-list">${cards || '<p class="src">엑셀을 올리면 날짜별 일정이 여기에 보입니다. 물류 일정 탭이 있으면 자동으로 찾습니다.</p>'}</div>
+      <div class="ibs-list">${(S.ui && S.ui.ibSchedLoadErr) ? '<div class="note warn">🔸 ' + esc(S.ui.ibSchedLoadErr) + '</div>' : ''}${cards || '<p class="src">엑셀을 올리면 날짜별 일정이 여기에 보입니다. 물류 일정 탭이 있으면 자동으로 찾습니다.</p>'}</div>
       ${items ? `<div class="ibs-total"><div class="ibs-tl">합계</div><div class="ibs-tright"><div class="ibs-tn">${fmtN(qty)}</div><div class="ibs-ts">${fmtN(items)}품목 · 특전 수량 제외</div></div></div>` : ''}
     </div>
     ${sheetHtml}
@@ -807,6 +1016,8 @@
   }
 
   function ibsConfHtml(prev, diff) {
+    const goods = prev.goods || (S.ui && S.ui.ibSchedGoods) || '';
+    const picked = goods === 'collab' || goods === 'regular';
     const d = diff || ibsDiff([], prev.rows || []);
     const MAX = 16;
     let shown = 0, hidden = 0;
@@ -832,8 +1043,17 @@
     const skip = [], rest = [];
     rawWarns.forEach(w => { if (/행은 날짜·상품이 없어 건너뛰었습니다/.test(w)) skip.push(w); else rest.push(w); });
     if (skip.length) rest.push('날짜·상품이 없는 빈 행 ' + skip.length + '건은 건너뛰었습니다. 막지는 않습니다.');
-    const base = '<b>새 파일에 없는 기존 일정은 지워집니다.</b> 막지는 않습니다. 바꾼 뒤에는 ‘이 파일 등록 취소’로 이전 일정으로 되돌릴 수 있습니다.';
+    const base = picked
+      ? '<b>같은 구분의 기존 일정은 이 파일로 바뀝니다. 다른 구분은 그대로 둡니다.</b> 막지는 않습니다. 바꾼 뒤에는 ‘이 파일 등록 취소’로 이전 일정으로 되돌릴 수 있습니다.'
+      : '콜라보·상설 중 어떤 건지 골라 주세요. 막지는 않습니다. 고르면 그대로 올립니다.';
     const note = `<div class="ibs-cnote">${base}${rest.length ? '<br>' + rest.map(w => esc(w)).join('<br>') : ''}</div>`;
+    const lead = picked
+      ? `${esc(ibsGoodsWord(goods))}으로 올릴까요? 같은 구분의 지금 일정이 이 파일로 바뀌고, 다른 구분은 그대로입니다.`
+      : '콜라보 상품인지 상설 상품인지 먼저 골라 주세요.';
+    const also = goods === 'collab'
+      ? `<label class="ibs-also"><input type="checkbox" id="ibsAlsoIb"${(S.ui && S.ui.ibSchedAlsoIb) ? ' checked' : ''}> 입고예정에도 같이 넣을까요?</label>`
+      : '';
+    const applyLab = (!picked) ? '이 파일로 일정 넣기' : ((d.deleted || d.changed) ? '새 파일로 바꾸기' : '이 파일로 일정 넣기');
     return `<div class="ibs-scrim" data-ibs-confclose="1"></div>
     <div class="ibs-conf" id="ibsConf" role="dialog" aria-modal="true" aria-labelledby="ibsConfTitle">
       <div class="ibs-handle"><i></i></div>
@@ -841,18 +1061,20 @@
         <div class="ibs-ckicker">입고 일정</div>
         <h1 class="ibs-ctitle" id="ibsConfTitle">일정을 변경할까요?</h1>
         <div class="ibs-cfile">${esc(prev.file || '')}${prev.sheetName ? ' · ‘' + esc(prev.sheetName) + '’ 탭' : ''} · ${fmtN((prev.rows || []).length)}품목</div>
-        <p class="ibs-clead">지금 올라가 있는 일정을 이 파일 내용으로 전부 바꿉니다.</p>
+        ${ibsKindSwitch(goods)}
+        <p class="ibs-clead">${lead}</p>
         <div class="ibs-cstats">
           <div class="ibs-cstat add"><div class="n">${fmtN(d.added)}</div><div class="l">추가</div></div>
           <div class="ibs-cstat chg"><div class="n">${fmtN(d.changed)}</div><div class="l">변경</div></div>
           <div class="ibs-cstat del"><div class="n">${fmtN(d.deleted)}</div><div class="l">삭제</div></div>
         </div>
         <div class="ibs-dlist">${daysHtml || '<div class="ibs-dday"><div class="ibs-ddate">바뀌는 항목 없음</div></div>'}${more}</div>
+        ${also}
         ${note}
       </div>
       <div class="ibs-cfoot">
         <button type="button" class="btn" id="ibsConfCancel">취소</button>
-        <button type="button" class="btn pri" id="ibsConfApply">새 파일로 바꾸기</button>
+        <button type="button" class="btn pri" id="ibsConfApply">${applyLab}</button>
       </div>
     </div>`;
   }
@@ -861,8 +1083,11 @@
     const doc = ibsDoc();
     const { map, order } = ibsByDate(doc.rows || []);
     const rows = map[ymd] || [];
-    const groups = ibsGroups(rows);
     const n = rows.length, q = ibsQtyOf(rows);
+    const gs = ibsGoodsSet(rows);
+    const gPills = (gs.collab ? ibsGoodsBadge('collab') + `<span class="src">${fmtN(gs.collab)} · ${fmtN(gs.collabQty)}</span>` : '')
+      + (gs.regular ? ibsGoodsBadge('regular') + `<span class="src">${fmtN(gs.regular)} · ${fmtN(gs.regularQty)}</span>` : '')
+      + (gs.none ? ibsGoodsBadge('') + `<span class="src">${fmtN(gs.none)}</span>` : '');
     let navOrder = order.filter(d => d && d !== '미정').slice();
     if (ymd && ymd !== '미정' && !navOrder.includes(ymd)) navOrder = navOrder.concat([ymd]).sort();
     const i = navOrder.indexOf(ymd);
@@ -874,7 +1099,7 @@
       (nextIn ? `<p class="src">다음 입고는 ${esc(ibsTitle(nextIn.date))} (${esc(ibsDow(nextIn.date))}) · ${fmtN(nextIn.items)}품목 ${fmtN(nextIn.qty)}개</p><button type="button" class="btn pri" data-ibs-day="${esc(nextIn.date)}">다음 입고 보기</button>` : '<p class="src">예정된 다음 입고가 없습니다.</p>') +
       `</div>`
     ) : '';
-    const vendors = groups.map(g => {
+    const vendorBlock = (g) => {
       const methodBadge = g.isGift
         ? `<span class="ibs-badge gift">${esc(badgeLabel(g))}</span>`
         : `<span class="ibs-badge ${badgeClass(g)}">${esc(g.method || '')}</span>${g.time ? `<span class="ibs-badge ${badgeClass(g)}">${esc(g.time)}</span>` : ''}`;
@@ -889,6 +1114,12 @@
         return `<div class="ibs-item"><div class="r1"><div class="pname">${esc(r.displayName || r.name || '')}</div>${qty}</div>${pills.length ? `<div class="r2">${pills.join('')}</div>` : ''}</div>`;
       }).join('');
       return `<section class="ibs-vcard"><div class="ibs-vhead">${methodBadge}<div class="ibs-vname">${esc(g.vendor || '')}</div>${recv}${vsum}</div>${items}</section>`;
+    };
+    const vendors = ['collab', 'regular', ''].map(code => {
+      const part = rows.filter(r => ibsGoods(r) === code);
+      if (!part.length) return '';
+      const head = `<div class="ibs-gsec">${ibsGoodsBadge(code)}<span class="src">${fmtN(part.length)}품목 · ${fmtN(ibsQtyOf(part))}</span></div>`;
+      return head + ibsGroups(part).map(vendorBlock).join('');
     }).join('');
     const dow = ymd === '미정' ? '' : '(' + ibsDow(ymd) + ')';
     return `<div class="ibs-scrim" data-ibs-close="1"></div>
@@ -900,10 +1131,10 @@
         ${rows.length ? `<div class="ibs-shero">
           <div class="ibs-stat dark"><div class="num">${fmtN(n)}</div><div class="lbl">품목</div></div>
           <div class="ibs-stat dark"><div class="num">${fmtN(q)}</div><div class="lbl">입고수량</div></div>
-        </div>` : emptyNote}
+        </div><div class="ibs-aline" style="justify-content:flex-start;margin-top:8px">${gPills}</div>` : emptyNote}
         <div class="ibs-notice">일정 변동 가능</div>
         <div class="ibs-swipe">${prev ? `<button type="button" data-ibs-day="${esc(prev)}">← ${esc(ibsMd(prev))} (${esc(ibsDow(prev))})</button>` : '<span></span>'}<span>아래로 닫기</span>${next ? `<button type="button" data-ibs-day="${esc(next)}">${esc(ibsMd(next))} (${esc(ibsDow(next))}) →</button>` : '<span></span>'}</div>
-        ${doc.dock && groups.some(g => g.method === '화물') ? `<div class="ibs-dock"><span class="lab">하역장</span>${esc(doc.dock)}</div>` : ''}
+        ${doc.dock && rows.some(r => r.method === '화물') ? `<div class="ibs-dock"><span class="lab">하역장</span>${esc(doc.dock)}</div>` : ''}
         ${vendors}
       </div>
     </div>`;
@@ -989,7 +1220,7 @@
   }
 
   function ibsOnClick(ev) {
-    const t = ev.target && ev.target.closest ? ev.target.closest('button, [data-ibs-day], [data-ibs-close], [data-ibs-autoclose], [data-ibs-undo], [data-ibs-rows], [data-ibs-confclose]') : null;
+    const t = ev.target && ev.target.closest ? ev.target.closest('button, label, input, [data-ibs-day], [data-ibs-close], [data-ibs-autoclose], [data-ibs-undo], [data-ibs-rows], [data-ibs-confclose], [data-ibs-goods], [data-ibs-chggoods]') : null;
     if (!t) {
       if (ev.target && ev.target.id === 'ibSchedFile') {
         if (typeof pickFile === 'function') pickFile('.xlsx,.xls,.csv', f => ibsOnFile(f));
@@ -1011,6 +1242,14 @@
     if (t.getAttribute('data-ibs-close')) { S.ui.ibSchedDay = null; render(); return true; }
     const day = t.getAttribute('data-ibs-day');
     if (day) { S.ui.ibSchedDay = day; S.ui.ibSchedAutoOff = true; render(); return true; }
+    const pick = t.getAttribute('data-ibs-goods') || (t.closest && t.closest('[data-ibs-goods]') && t.closest('[data-ibs-goods]').getAttribute('data-ibs-goods'));
+    if (pick) { ibsPickGoods(pick); return true; }
+    const chg = t.getAttribute('data-ibs-chggoods') || (t.closest && t.closest('[data-ibs-chggoods]') && t.closest('[data-ibs-chggoods]').getAttribute('data-ibs-chggoods'));
+    if (chg) {
+      const to = t.getAttribute('data-to') || (t.closest('[data-ibs-chggoods]') && t.closest('[data-ibs-chggoods]').getAttribute('data-to'));
+      ibsAssignGoods('', to, chg);
+      return true;
+    }
     const undo = t.getAttribute('data-ibs-undo');
     if (undo) {
       if (typeof confirmDrawer === 'function') confirmDrawer('이 파일 등록 취소', '<p style="margin:0">이 파일로 넣은 일정을 되돌립니다.</p>', '등록 취소', () => ibsRevert(undo), true);
@@ -1068,13 +1307,26 @@
         if (d) cache[st] = ibsFixDocDates(d);
       } catch (e) { console.warn('입고 일정 불러오기 실패', e); }
     }
+    const rows = (cache[st] && cache[st].rows) || [];
+    if ((!cache[st] || !rows.length) && A.refreshDoc && S.mode !== 'demo') {
+      try { await applyRefresh(st); } catch (e) { }
+    }
   }
 
   async function page() {
     await ensureDoc();
     return '<div class="ibs-wrap">' + ibsView() + '</div>';
   }
-  page.after = function () { ibsAfterRender(); ibsBindDrop(); };
+  page.after = function () { ibsAfterRender(); bindAlsoIb(); ibsBindDrop(); };
+
+
+  function bindAlsoIb() {
+    const also = document.getElementById('ibsAlsoIb');
+    if (also && !also.dataset.bound) {
+      also.dataset.bound = '1';
+      also.addEventListener('change', () => { S.ui.ibSchedAlsoIb = !!also.checked; });
+    }
+  }
 
   function ibsBindDrop() {
     const z = document.getElementById('ibSchedFileZone');
@@ -1123,7 +1375,7 @@
     const path = (h.split('?')[0] || '#/');
     if (path !== '#/ibsched' && path !== '#/ibsched/') S.ui.ibSchedAutoOff = false;
     if (path === '#/inbound' || path === '#/inbound/') inboundCard();
-    ensureDoc().then(() => { ibsAfterRender(); ibsBindDrop(); });
+    ensureDoc().then(() => { ibsAfterRender(); bindAlsoIb(); ibsBindDrop(); });
   }
 
   function install(adapter) {

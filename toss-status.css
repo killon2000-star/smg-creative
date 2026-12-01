@@ -1,0 +1,41 @@
+.toss-card{display:flex;flex-direction:column;gap:0;min-width:0;margin:0 0 12px}
+.toss-card h2,.toss-card h3{margin:0 0 8px;font-size:15px;font-weight:700}
+.toss-kv{display:grid;grid-template-columns:7em 1fr;gap:6px 10px;margin:0 0 8px;font-size:13px}
+.toss-kv dt{color:#4b5563;font-weight:600;white-space:nowrap}
+.toss-kv dd{margin:0;font-weight:700;word-break:break-all}
+.toss-kv dd b{font-variant-numeric:tabular-nums;font-size:16px}
+.toss-warn{margin:6px 0 8px;font-size:13px;font-weight:700;word-break:keep-all}
+.toss-cal-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 6px}
+.toss-cal-top h3{margin:0;font-size:16px;font-weight:800}
+.toss-cal-nav button{min-width:36px;min-height:36px;font-size:18px;font-weight:700}
+.toss-week,.toss-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 2px}
+.toss-week span{text-align:center;font-size:11px;font-weight:700;color:#4b5563;padding:2px 0}
+.toss-week .sun{color:#C62828}.toss-week .sat{color:#1d4ed8}
+.toss-cell{min-height:36px;border-radius:8px;padding:3px 1px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.toss-cell .d{font-size:13px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.toss-cell .t{font-size:9px;font-weight:700;letter-spacing:-.06em;white-space:nowrap;line-height:1.1}
+.toss-cell.empty{visibility:hidden}
+.toss-cell.ok{background:#E5F3F0}.toss-cell.ok .t{color:#0D4A42}
+.toss-cell.miss{background:#FFF3E0}.toss-cell.miss .d,.toss-cell.miss .t{color:#B86200}
+.toss-cell.future{color:#9ca3af}
+.toss-cell.today{outline:2px solid var(--c-brand,#C23634);outline-offset:-1px}
+.toss-legend{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px;font-size:11.5px;font-weight:600;color:#374151}
+.toss-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.toss-list{margin:10px 0 0;display:flex;flex-direction:column;gap:6px}
+.toss-row{display:flex;align-items:center;gap:8px;border:1px solid #F0D48A;background:#FFFBF3;border-radius:8px;padding:8px 10px;font-weight:700;min-width:0}
+.toss-row .dt{font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.03em;white-space:nowrap;min-width:0}
+.toss-row .pill{margin-left:auto;background:#FFF3E0;color:#8A5A00;border:1px solid #F0D48A;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:800;white-space:nowrap;flex:none}
+.toss-hint{margin:8px 0 0;font-size:12px;font-weight:600;color:#4b5563;word-break:keep-all}
+.toss-empty{font-size:13px;color:#4b5563;font-weight:600;word-break:keep-all}
+.toss-sum .toss-line{font-size:13.5px;font-weight:600;line-height:1.45;word-break:keep-all;margin:0 0 6px}
+.toss-sum .toss-line b{font-variant-numeric:tabular-nums;letter-spacing:-.02em;font-size:16px}
+.toss-file{margin-top:10px}
+.toss-file .uprow{margin-top:8px}
+.toss-notice{margin:8px 0 0;font-size:13px;font-weight:700;word-break:keep-all}
+@media(max-width:480px){
+  .toss-cell{min-height:32px;padding:2px 1px 1px}
+  .toss-cell .d{font-size:12px}
+  .toss-kv dd b{font-size:16px}
+}
+
+#kper,.kper{overflow-wrap:anywhere;word-break:keep-all;white-space:normal;max-width:100%}

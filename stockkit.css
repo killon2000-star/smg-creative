@@ -40,3 +40,23 @@
 .tw{max-width:100%;overflow-x:auto}
 .kfbtns{margin:6px 0}
 b.bad{color:var(--c-so-fg,#b42318)}
+.kfiles details{border-top:1px solid var(--c-input-bd,var(--c-line,#e2e8f0));padding:6px 0}
+.kfiles summary{overflow-wrap:anywhere}
+.kcb{display:flex;flex-direction:column;gap:4px}
+.kraw td,.kraw th{font-size:var(--fs-xs,12px);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kwide{width:100%;min-height:48px;margin-top:10px}
+.kentry label{display:block;margin:8px 0}
+.kentry .row label{margin:0}
+.tw{max-width:100%;overflow-x:auto}
+.kfbtns{margin:6px 0}
+b.bad{color:var(--c-so-fg,#b42318)}
+
+.k-kind{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.k-kind button{min-height:48px;border-radius:12px;border:2px solid #e7e9ee;background:#fff;font:inherit;font-size:15px;font-weight:800;padding:8px 10px}
+.k-kind button.col.on{border-color:#0D4A42;background:#E5F3F0;color:#0D4A42}
+.k-kind button.reg.on{border-color:#1E4B8F;background:#E8F0F8;color:#1E4B8F}
+.k-kind-hint{font-size:12px;font-weight:600;color:#4b5563;word-break:keep-all;margin:0 0 6px}
+.ibs-badge{display:inline-block;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;letter-spacing:-.04em;white-space:nowrap;vertical-align:2px}
+.ibs-badge.col{background:#0D4A42;color:#fff}
+.ibs-badge.reg{background:#1E4B8F;color:#fff}
+.ibs-badge.none{background:#6b7280;color:#fff}
